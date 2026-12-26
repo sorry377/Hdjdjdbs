@@ -12,7 +12,7 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358"
           sudo apt-get update && sudo apt-get install -y ninja-build
       - name: Unzip source
-        run: unzip -o MinecraftOS_LeviLauncher_NativeMod_Source.zip
+        run: unzip -o MinecraftOS_LeviLauncher_1_7_8_ABI_Fix_Source.zip
       - name: Build
         run: |
           cmake -S NativeMod -B NativeMod/build -G Ninja \
