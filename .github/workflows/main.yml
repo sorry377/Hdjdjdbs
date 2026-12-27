@@ -7,12 +7,22 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+
       - name: Install tools
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358"
           sudo apt-get update && sudo apt-get install -y ninja-build
+
       - name: Unzip source
-        run: unzip -o MinecraftOS_LeviLauncher_1_7_8_ABI_Fix_Source.zip
+        run: |
+          ls -la
+          ZIP=$(ls *1_7_8*.zip 2>/dev/null | head -n 1)
+          if [ -z "$ZIP" ]; then
+            echo "::error::ไม่พบไฟล์ zip 1_7_8 ใน repo ให้อัปโหลดก่อน"
+            exit 1
+          fi
+          unzip -o "$ZIP"
+
       - name: Build
         run: |
           cmake -S NativeMod -B NativeMod/build -G Ninja \
@@ -22,6 +32,7 @@ jobs:
             -DANDROID_STL=c++_shared \
             -DCMAKE_BUILD_TYPE=Release
           cmake --build NativeMod/build --parallel 2
+
       - name: Package
         run: |
           cd NativeMod
@@ -31,6 +42,7 @@ jobs:
           cp config.json $PKG/config/
           cp build/out/libminecraft_os_native.so $PKG/
           cd dist && zip -r MinecraftOS_Native_ARM64.levipack minecraft-os-native
+
       - uses: actions/upload-artifact@v4
         with:
           name: levipack
