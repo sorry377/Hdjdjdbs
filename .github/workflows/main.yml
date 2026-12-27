@@ -7,6 +7,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Install tools
         run: |
@@ -15,36 +17,43 @@ jobs:
 
       - name: Unzip source
         run: |
-          ls -la
-          ZIP=$(ls *1_7_8*.zip 2>/dev/null | head -n 1)
+          ZIP=$(git -c core.quotePath=false log --name-only --format= -- '*.zip' \
+            | while IFS= read -r f; do if [ -f "$f" ]; then echo "$f"; break; fi; done)
           if [ -z "$ZIP" ]; then
-            echo "::error::ไม่พบไฟล์ zip 1_7_8 ใน repo ให้อัปโหลดก่อน"
+            echo "::error::ไม่มีไฟล์ .zip ใน repo"
             exit 1
           fi
-          unzip -o "$ZIP"
+          echo "ใช้ไฟล์: $ZIP"
+          unzip -oq "$ZIP" -d work
+          SRC=$(find work -name CMakeLists.txt -printf '%d %h\n' | sort -n | head -n 1 | cut -d' ' -f2-)
+          if [ -z "$SRC" ]; then
+            echo "::error::ใน zip ไม่มี CMakeLists.txt"
+            exit 1
+          fi
+          echo "SRC=$SRC" >> "$GITHUB_ENV"
 
       - name: Build
         run: |
-          cmake -S NativeMod -B NativeMod/build -G Ninja \
+          cmake -S "$SRC" -B build -G Ninja \
             -DCMAKE_TOOLCHAIN_FILE="$ANDROID_HOME/ndk/28.2.13676358/build/cmake/android.toolchain.cmake" \
             -DANDROID_ABI=arm64-v8a \
             -DANDROID_PLATFORM=android-26 \
             -DANDROID_STL=c++_shared \
             -DCMAKE_BUILD_TYPE=Release
-          cmake --build NativeMod/build --parallel 2
+          cmake --build build --parallel 2
 
       - name: Package
         run: |
-          cd NativeMod
+          ENTRY=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['entry'])" "$SRC/manifest.json")
+          SO=$(find build -name "$ENTRY" | head -n 1)
           PKG=dist/minecraft-os-native
-          mkdir -p $PKG/config
-          cp manifest.json $PKG/
-          cp config.json $PKG/config/
-          cp build/out/libminecraft_os_native.so $PKG/
+          mkdir -p "$PKG/config"
+          cp "$SRC/manifest.json" "$SO" "$PKG/"
+          if [ -f "$SRC/config.json" ]; then cp "$SRC/config.json" "$PKG/config/"; fi
           cd dist && zip -r MinecraftOS_Native_ARM64.levipack minecraft-os-native
 
       - uses: actions/upload-artifact@v4
         with:
           name: levipack
-          path: NativeMod/dist/*.levipack
+          path: dist/*.levipack
           if-no-files-found: error
